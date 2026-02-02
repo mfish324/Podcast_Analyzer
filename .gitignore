@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# Database and generated data
+*.db
+logs/
+reports/
+job_market_dashboard.json
+data_report.html
+
+# Node
+node_modules/
+dist/
+
+# IDE and local config
+.claude/
+.vscode/
+.idea/
+
+# Misc
+*.zip
+=*
