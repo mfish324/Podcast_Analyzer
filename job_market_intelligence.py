@@ -62,6 +62,33 @@ GHOST_JOB_INDICATORS = [
     "no response from recruiter", "application black hole"
 ]
 
+# Mapping from iTunes Search keywords (table: itunes_keyword_counts) to the
+# job-market categories used by calculate_composite_indices(). Used by
+# derive_job_market_from_itunes() so the dashboard works without Listen Notes.
+# Each iTunes keyword belongs to exactly one category to avoid double-counting.
+# Categories without strong direct iTunes matches use the closest available
+# proxy and are documented inline.
+ITUNES_EMPLOYMENT_KEYWORDS = {
+    "job_search_activity":     ["job search", "job hunting", "looking for work",
+                                "job interview", "interview tips", "resume",
+                                "cover letter", "linkedin"],
+    "layoff_signals":          ["layoffs", "tech layoffs", "laid off",
+                                "downsizing", "job loss", "fired", "severance"],
+    "hiring_signals":          ["hiring", "job openings", "recruiting",
+                                "talent acquisition", "new job", "job offer",
+                                "promotion", "salary negotiation"],
+    "career_transition":       ["career change", "career pivot",
+                                "switching careers", "career coach"],
+    "remote_work":             ["remote work", "work from home",
+                                "hybrid work", "return to office"],
+    "side_hustle":             ["side hustle", "freelance", "gig economy",
+                                "passive income"],
+    "gen_z_employment":        ["quiet quitting", "burnout",
+                                "work life balance", "great resignation"],
+    "experienced_professional": ["executive job search", "leadership role",
+                                 "senior position", "c-suite"],
+    "ghost_job_frustration":   ["unemployment"],
+}
 
 @dataclass
 class JobMarketSignal:
@@ -200,6 +227,63 @@ def collect_job_market_data(api_key: str, days_back: int = 7):
     
     conn.close()
     print("Done!")
+
+
+def derive_job_market_from_itunes(conn, dates=None):
+    """Populate job_market_keywords + job_market_indices from itunes_keyword_counts.
+
+    Listen Notes is paid; iTunes Search is free and already collected daily by
+    itunes_collector. This pulls counts straight from itunes_keyword_counts,
+    aggregates them into the categories used by calculate_composite_indices,
+    and writes one set of rows per date.
+
+    Args:
+        conn: sqlite3 connection to podcast_trends.db.
+        dates: Optional iterable of YYYY-MM-DD strings. If None, runs for every
+               date present in itunes_keyword_counts (full backfill).
+    """
+    c = conn.cursor()
+
+    if dates is None:
+        c.execute("SELECT DISTINCT date FROM itunes_keyword_counts ORDER BY date")
+        dates = [r[0] for r in c.fetchall()]
+
+    # Build a per-keyword history of *non-zero* iTunes reads so we can
+    # forward-fill on partial-failure days. Without this, a single missing
+    # keyword (API hiccup) collapses its category index to whatever the
+    # other keywords summed to and makes the chart look like a cliff.
+    all_kws = {kw for kws in ITUNES_EMPLOYMENT_KEYWORDS.values() for kw in kws}
+    history = {}
+    for kw in all_kws:
+        c.execute("""
+            SELECT date, result_count FROM itunes_keyword_counts
+            WHERE keyword = ? AND result_count > 0
+            ORDER BY date
+        """, (kw,))
+        history[kw] = dict(c.fetchall())
+
+    def lookup(keyword, date):
+        v = history[keyword].get(date)
+        if v:
+            return v
+        prior = [d for d in history[keyword] if d < date]
+        return history[keyword][max(prior)] if prior else 0
+
+    written = 0
+    for date in dates:
+        for category, keywords in ITUNES_EMPLOYMENT_KEYWORDS.items():
+            for keyword in keywords:
+                count = lookup(keyword, date)
+                c.execute("""
+                    INSERT OR REPLACE INTO job_market_keywords
+                    (date, keyword, category, episode_count, week_avg, month_avg, zscore)
+                    VALUES (?, ?, ?, ?, NULL, NULL, NULL)
+                """, (date, keyword, category, count))
+        calculate_composite_indices(conn, date)
+        written += 1
+
+    conn.commit()
+    return written
 
 
 def calculate_composite_indices(conn, date: str):
@@ -512,7 +596,14 @@ def export_for_dashboard(output_path: str = None) -> Dict:
         with open(output_path, 'w') as f:
             json.dump(export_data, f, indent=2)
         print(f"Dashboard data exported to {output_path}")
-    
+
+    # Also write into dashboard/public/ so Vite serves it at /job_market_dashboard.json
+    public_path = Path(__file__).parent / "dashboard" / "public" / "job_market_dashboard.json"
+    if public_path.parent.exists():
+        with open(public_path, 'w') as f:
+            json.dump(export_data, f, indent=2)
+        print(f"Dashboard data exported to {public_path}")
+
     conn.close()
     return export_data
 
@@ -522,22 +613,37 @@ if __name__ == "__main__":
     
     if len(sys.argv) < 2:
         print("Usage:")
-        print("  python job_market_intelligence.py <API_KEY> collect  - Collect job market data")
+        print("  python job_market_intelligence.py rebuild            - Rebuild indices from itunes_keyword_counts")
+        print("  python job_market_intelligence.py derive-today       - Derive indices for today only")
         print("  python job_market_intelligence.py report             - Generate report")
         print("  python job_market_intelligence.py export             - Export for dashboard")
+        print("  python job_market_intelligence.py <API_KEY> collect  - (legacy) Collect via Listen Notes")
         sys.exit(1)
-    
+
     if sys.argv[1] == "report":
         report = generate_job_market_report()
         print(format_job_market_report(report))
-    
+
     elif sys.argv[1] == "export":
         export_for_dashboard("job_market_dashboard.json")
-    
+
+    elif sys.argv[1] == "rebuild":
+        conn = init_job_market_db()
+        n = derive_job_market_from_itunes(conn)
+        conn.close()
+        print(f"Rebuilt job_market indices for {n} dates from itunes_keyword_counts")
+
+    elif sys.argv[1] == "derive-today":
+        conn = init_job_market_db()
+        today = datetime.utcnow().strftime("%Y-%m-%d")
+        n = derive_job_market_from_itunes(conn, dates=[today])
+        conn.close()
+        print(f"Derived job_market indices for {today} from itunes ({n} date written)")
+
     elif len(sys.argv) >= 3:
         api_key = sys.argv[1]
         command = sys.argv[2]
-        
+
         if command == "collect":
             collect_job_market_data(api_key)
         else:

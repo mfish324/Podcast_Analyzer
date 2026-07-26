@@ -26,6 +26,22 @@ def run_itunes_collection():
     print("[OK] iTunes collection complete")
 
 
+def run_job_market_derivation():
+    """Derive today's job market indices from itunes_keyword_counts."""
+    print("\n" + "=" * 70)
+    print("JOB MARKET INDICES")
+    print("=" * 70)
+
+    from job_market_intelligence import init_job_market_db, derive_job_market_from_itunes
+
+    conn = init_job_market_db()
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    n = derive_job_market_from_itunes(conn, dates=[today])
+    conn.close()
+
+    print(f"[OK] Job market indices derived for {today} from itunes_keyword_counts ({n} date written)")
+
+
 def run_podcastindex_collection():
     """Run Podcast Index API collection (requires free API key)."""
     print("\n" + "=" * 70)
@@ -115,21 +131,24 @@ def print_summary():
     c.execute("SELECT COUNT(*) FROM itunes_keyword_counts WHERE date = (SELECT MAX(date) FROM itunes_keyword_counts)")
     itunes_keywords = c.fetchone()[0]
 
-    # iTunes charts
-    c.execute("SELECT COUNT(*) FROM itunes_charts WHERE date = (SELECT MAX(date) FROM itunes_charts)")
-    itunes_charts = c.fetchone()[0]
+    def safe_count(query):
+        try:
+            c.execute(query)
+            return c.fetchone()[0]
+        except sqlite3.OperationalError:
+            return 0
 
-    # Podcast Index trending
-    c.execute("SELECT COUNT(*) FROM podcastindex_trending WHERE date = (SELECT MAX(date) FROM podcastindex_trending)")
-    pi_trending = c.fetchone()[0]
+    # iTunes charts
+    itunes_charts = safe_count("SELECT COUNT(*) FROM itunes_charts WHERE date = (SELECT MAX(date) FROM itunes_charts)")
+
+    # Podcast Index trending (table may not exist if Podcast Index never set up)
+    pi_trending = safe_count("SELECT COUNT(*) FROM podcastindex_trending WHERE date = (SELECT MAX(date) FROM podcastindex_trending)")
 
     # RSS episodes
-    c.execute("SELECT COUNT(*) FROM rss_episodes")
-    rss_episodes = c.fetchone()[0]
+    rss_episodes = safe_count("SELECT COUNT(*) FROM rss_episodes")
 
     # RSS keyword aggregations
-    c.execute("SELECT COUNT(DISTINCT date) FROM rss_keyword_daily")
-    rss_dates = c.fetchone()[0]
+    rss_dates = safe_count("SELECT COUNT(DISTINCT date) FROM rss_keyword_daily")
 
     print(f"\n  iTunes Keywords Today:     {itunes_keywords}")
     print(f"  iTunes Chart Entries:      {itunes_charts}")
@@ -153,6 +172,9 @@ def main():
 
     # Always run iTunes (free, no auth)
     run_itunes_collection()
+
+    # Derive today's job market indices from the iTunes counts just collected
+    run_job_market_derivation()
 
     # Run Podcast Index if not iTunes-only
     if not itunes_only:
