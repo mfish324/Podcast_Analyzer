@@ -44,24 +44,49 @@ TREND_KEYWORDS = {
     "financial": [
         "recession", "inflation", "stock market", "investing",
         "cryptocurrency", "bitcoin", "economy", "federal reserve",
-        "interest rates", "bear market", "bull market"
+        "interest rates", "bear market", "bull market",
+        "market crash", "yield curve", "consumer spending",
+        "housing market", "mortgage rates", "credit card debt",
+        "savings", "personal finance", "wealth", "passive income"
     ],
     "employment": [
-        "job search", "career change", "layoffs", "hiring",
-        "remote work", "side hustle", "freelance", "unemployment",
-        "quiet quitting", "job interview", "resume"
+        # Job search / seeker activity
+        "job search", "job hunting", "looking for work", "job interview",
+        "interview tips", "resume", "cover letter", "linkedin",
+        # Hiring / optimism
+        "hiring", "job openings", "recruiting", "talent acquisition",
+        "new job", "job offer", "promotion", "salary negotiation",
+        # Layoffs / fear
+        "layoffs", "tech layoffs", "laid off", "downsizing",
+        "unemployment", "job loss", "fired", "severance",
+        # Career transition
+        "career change", "career pivot", "switching careers", "career coach",
+        # Remote / hybrid
+        "remote work", "work from home", "hybrid work", "return to office",
+        # Side hustle / gig
+        "side hustle", "freelance", "gig economy", "passive income",
+        # Workplace culture (gen-z themed)
+        "quiet quitting", "burnout", "work life balance", "great resignation",
+        # Senior / experienced
+        "executive job search", "leadership role", "senior position", "c-suite"
     ],
     "mental_health": [
         "anxiety", "depression", "mental health", "therapy",
-        "stress", "burnout", "meditation", "self care", "wellness"
+        "stress", "burnout", "meditation", "self care", "wellness",
+        "mindfulness", "panic attack", "trauma", "grief",
+        "loneliness", "addiction", "ptsd", "sleep"
     ],
     "political": [
         "election", "politics", "democracy", "congress",
-        "president", "government", "policy"
+        "president", "government", "policy",
+        "supreme court", "senate", "campaign", "voter",
+        "protest", "civil rights", "immigration", "tariffs"
     ],
     "tech": [
         "artificial intelligence", "AI", "machine learning",
-        "chatgpt", "automation", "tech layoffs", "startup"
+        "chatgpt", "automation", "tech layoffs", "startup",
+        "generative ai", "openai", "anthropic", "llm",
+        "robotics", "self driving", "cybersecurity", "data privacy"
     ]
 }
 
@@ -128,13 +153,9 @@ def search_podcasts(query: str, limit: int = 200) -> Dict:
         "media": "podcast"
     }
 
-    try:
-        resp = requests.get(ITUNES_SEARCH_URL, params=params, timeout=30)
-        resp.raise_for_status()
-        return resp.json()
-    except Exception as e:
-        print(f"Error searching iTunes for '{query}': {e}")
-        return {"resultCount": 0, "results": []}
+    resp = requests.get(ITUNES_SEARCH_URL, params=params, timeout=30)
+    resp.raise_for_status()
+    return resp.json()
 
 
 def get_top_charts(country: str = "us", genre_id: int = None, limit: int = 100) -> List[Dict]:
@@ -211,9 +232,17 @@ def collect_keyword_counts(conn):
     for category, keywords in TREND_KEYWORDS.items():
         print(f"\n  {category}:")
         for keyword in keywords:
-            result = search_podcasts(keyword, limit=200)
-            count = result.get("resultCount", 0)
+            try:
+                result = search_podcasts(keyword, limit=200)
+            except Exception as e:
+                # Skip the insert on API failure — leave any prior row for
+                # (today, keyword) intact rather than overwriting it with 0,
+                # which used to corrupt the time series.
+                print(f"    {keyword}: SKIPPED (API error: {e})")
+                time.sleep(0.3)
+                continue
 
+            count = result.get("resultCount", 0)
             c.execute("""
                 INSERT OR REPLACE INTO itunes_keyword_counts
                 (date, keyword, keyword_category, result_count)

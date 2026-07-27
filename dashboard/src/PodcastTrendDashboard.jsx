@@ -95,14 +95,63 @@ const InsightCard = ({ insight, platform }) => {
   );
 };
 
+// Map exported index field names → chart-friendly keys used throughout this file.
+const INDEX_KEY_MAP = {
+  job_seeker_activity_index: 'job_seeker_activity',
+  layoff_fear_index:         'layoff_fear',
+  hiring_optimism_index:     'hiring_optimism',
+  remote_work_interest:      'remote_work',
+  career_change_index:       'career_change',
+  ghost_job_frustration:     'ghost_frustration',
+  gen_z_job_sentiment:       'gen_z_sentiment',
+  experienced_job_sentiment: 'exp_sentiment',
+};
+
+function normalizeHistorical(historical_indices) {
+  // Sort ascending by date for charts, and rename fields.
+  return [...historical_indices]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((row) => {
+      const out = { date: row.date };
+      for (const [src, dst] of Object.entries(INDEX_KEY_MAP)) {
+        out[dst] = row[src] ?? 0;
+      }
+      return out;
+    });
+}
+
+function pctChange(curr, prev) {
+  if (!prev) return 0;
+  return Math.round(((curr - prev) / prev) * 1000) / 10;
+}
+
 export default function PodcastTrendDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const [timeRange, setTimeRange] = useState('7d');
-  
-  // In production, fetch data from API
-  const historicalData = sampleHistoricalData;
+  const [liveData, setLiveData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+
+  useEffect(() => {
+    fetch('/job_market_dashboard.json', { cache: 'no-store' })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((d) => setLiveData(d))
+      .catch((e) => setLoadError(e.message));
+  }, []);
+
+  const historicalData = liveData
+    ? normalizeHistorical(liveData.historical_indices)
+    : sampleHistoricalData;
   const categoryData = sampleCategoryData;
   const signals = sampleSignals;
+
+  const latest = historicalData[historicalData.length - 1] || {};
+  const weekAgo = historicalData[Math.max(0, historicalData.length - 8)] || latest;
+  const lastUpdatedLabel = liveData?.generated_at
+    ? new Date(liveData.generated_at).toLocaleString()
+    : new Date().toLocaleString();
   
   // Sample insights
   const rjrpInsights = [
@@ -135,7 +184,10 @@ export default function PodcastTrendDashboard() {
                 <option value="30d">Last 30 Days</option>
                 <option value="90d">Last 90 Days</option>
               </select>
-              <span className="text-sm text-gray-500">Last updated: {new Date().toLocaleString()}</span>
+              <span className="text-sm text-gray-500">
+                Last updated: {lastUpdatedLabel}
+                {loadError && <span className="ml-2 text-red-500">(live data unavailable: {loadError})</span>}
+              </span>
             </div>
           </div>
           
@@ -167,12 +219,22 @@ export default function PodcastTrendDashboard() {
           <div className="space-y-6">
             {/* Key Metrics Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              <MetricCard title="Job Seeker Activity" value={1680} change={10.5} trend="UP" icon={Briefcase} color="text-blue-500" />
-              <MetricCard title="Layoff Fear Index" value={1120} change={6.7} trend="UP" icon={AlertTriangle} color="text-red-500" />
-              <MetricCard title="Hiring Optimism" value={920} change={-6.1} trend="DOWN" icon={Users} color="text-green-500" />
-              <MetricCard title="Ghost Job Talk" value={520} change={8.3} trend="UP" icon={Ghost} color="text-orange-500" />
-              <MetricCard title="Gen Z Sentiment" value={670} change={8.1} trend="UP" icon={Zap} color="text-purple-500" />
-              <MetricCard title="Exp. Professional" value={890} change={4.7} trend="UP" icon={Building} color="text-cyan-500" />
+              {[
+                { key: 'job_seeker_activity', title: 'Job Seeker Activity', icon: Briefcase, color: 'text-blue-500' },
+                { key: 'layoff_fear',         title: 'Layoff Fear Index',  icon: AlertTriangle, color: 'text-red-500' },
+                { key: 'hiring_optimism',     title: 'Hiring Optimism',    icon: Users, color: 'text-green-500' },
+                { key: 'ghost_frustration',   title: 'Ghost Job Talk',     icon: Ghost, color: 'text-orange-500' },
+                { key: 'gen_z_sentiment',     title: 'Gen Z Sentiment',    icon: Zap, color: 'text-purple-500' },
+                { key: 'exp_sentiment',       title: 'Exp. Professional',  icon: Building, color: 'text-cyan-500' },
+              ].map(({ key, title, icon, color }) => {
+                const curr = latest[key] ?? 0;
+                const prev = weekAgo[key] ?? 0;
+                const change = pctChange(curr, prev);
+                const trend = change > 0 ? 'UP' : change < 0 ? 'DOWN' : 'FLAT';
+                return (
+                  <MetricCard key={key} title={title} value={curr} change={change} trend={trend} icon={icon} color={color} />
+                );
+              })}
             </div>
 
             {/* Charts Row */}

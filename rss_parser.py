@@ -305,26 +305,23 @@ def aggregate_keywords_by_date(conn):
 
 
 def get_feed_urls_from_db(conn, limit: int = 100) -> List[str]:
-    """Get feed URLs from discovered podcasts."""
+    """Get feed URLs from any source table that exists."""
     c = conn.cursor()
+    urls = []
 
-    # First try to get from iTunes discovered podcasts with feed URLs
-    c.execute("""
-        SELECT DISTINCT feed_url FROM discovered_podcasts
-        WHERE feed_url IS NOT NULL AND feed_url != ''
-        LIMIT ?
-    """, (limit,))
-
-    urls = [row[0] for row in c.fetchall()]
-
-    # Also check Podcast Index trending
-    c.execute("""
-        SELECT DISTINCT feed_url FROM podcastindex_trending
-        WHERE feed_url IS NOT NULL AND feed_url != ''
-        LIMIT ?
-    """, (limit - len(urls),))
-
-    urls.extend([row[0] for row in c.fetchall()])
+    for table in ("discovered_podcasts", "podcastindex_trending"):
+        try:
+            c.execute(
+                f"SELECT DISTINCT feed_url FROM {table} "
+                f"WHERE feed_url IS NOT NULL AND feed_url != '' LIMIT ?",
+                (limit - len(urls),),
+            )
+            urls.extend(row[0] for row in c.fetchall())
+        except sqlite3.OperationalError:
+            # Table doesn't exist (e.g. Podcast Index never set up) — skip.
+            continue
+        if len(urls) >= limit:
+            break
 
     return urls[:limit]
 
@@ -378,16 +375,28 @@ def parse_multiple_feeds(feed_urls: List[str], conn, max_feeds: int = 50):
     total_episodes = 0
     successful = 0
 
+    def _safe(s):
+        # Strip characters the local console encoding can't handle (Windows cp1252).
+        return str(s).encode("ascii", errors="replace").decode("ascii")
+
     for i, feed_url in enumerate(feed_urls[:max_feeds]):
         print(f"\n[{i+1}/{min(len(feed_urls), max_feeds)}] {feed_url[:60]}...")
 
-        podcast_info, episodes = parse_feed(feed_url)
+        try:
+            podcast_info, episodes = parse_feed(feed_url)
+        except Exception as e:
+            print(f"  Error parsing feed: {_safe(e)[:120]}")
+            podcast_info, episodes = None, None
 
         if podcast_info and episodes:
-            stored = store_episodes(conn, feed_url, podcast_info, episodes)
-            total_episodes += stored
-            successful += 1
-            print(f"  Stored {stored} episodes from '{podcast_info['title'][:40]}'")
+            try:
+                stored = store_episodes(conn, feed_url, podcast_info, episodes)
+                total_episodes += stored
+                successful += 1
+                title = podcast_info.get("title", "")[:40]
+                print(f"  Stored {stored} episodes from '{_safe(title)}'")
+            except Exception as e:
+                print(f"  Store failed: {_safe(e)[:120]}")
         else:
             print(f"  Failed to parse")
 
