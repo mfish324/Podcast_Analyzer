@@ -417,7 +417,7 @@ def generate_job_market_report() -> Dict:
     # Process each index
     index_names = [
         'job_seeker_activity_index', 'layoff_fear_index', 'hiring_optimism_index',
-        'remote_work_interest', 'career_change_index', 'ghost_job_frustration',
+        'remote_work_interest', 'career_change_index',
         'gen_z_job_sentiment', 'experienced_job_sentiment'
     ]
     
@@ -436,15 +436,8 @@ def generate_job_market_report() -> Dict:
     # Generate actionable insights
     
     # RJRP-specific insights
-    ghost_trend = report["indices"]["ghost_job_frustration"]["trend"]
-    if ghost_trend == "UP":
-        report["rjrp_insights"].append({
-            "priority": "HIGH",
-            "insight": "Ghost job frustration rising - prime time for RJRP marketing",
-            "action": "Emphasize 'verified active jobs' messaging in ads and content",
-            "metric": f"Ghost job frustration up {report['indices']['ghost_job_frustration']['week_change_pct']}% WoW"
-        })
-    
+    # (No ghost-job insight: the iTunes proxy for it saturates at 100, so it
+    # carries no signal. See ITUNES_EMPLOYMENT_KEYWORDS.)
     exp_trend = report["indices"]["experienced_job_sentiment"]["trend"]
     if exp_trend == "UP":
         report["rjrp_insights"].append({
@@ -580,12 +573,11 @@ def export_for_dashboard(output_path: str = None) -> Dict:
         "keyword_breakdown": keyword_breakdown,
         "chart_config": {
             "primary_indices": ["job_seeker_activity_index", "layoff_fear_index", "hiring_optimism_index"],
-            "secondary_indices": ["ghost_job_frustration", "gen_z_job_sentiment", "experienced_job_sentiment"],
+            "secondary_indices": ["gen_z_job_sentiment", "experienced_job_sentiment"],
             "colors": {
                 "job_seeker_activity_index": "#3B82F6",
                 "layoff_fear_index": "#EF4444",
                 "hiring_optimism_index": "#10B981",
-                "ghost_job_frustration": "#F59E0B",
                 "gen_z_job_sentiment": "#8B5CF6",
                 "experienced_job_sentiment": "#06B6D4"
             }

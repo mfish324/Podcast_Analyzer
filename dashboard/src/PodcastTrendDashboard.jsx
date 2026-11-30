@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
-import { TrendingUp, TrendingDown, Minus, AlertTriangle, Briefcase, DollarSign, Users, Building, Ghost, Zap } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, AlertTriangle, Briefcase, DollarSign, Users, Building, Zap } from 'lucide-react';
 
 // Sample data - in production this would come from the Python backend API
 const sampleHistoricalData = [
-  { date: '2025-12-03', job_seeker_activity: 1250, layoff_fear: 890, hiring_optimism: 1100, ghost_frustration: 340, gen_z_sentiment: 520, exp_sentiment: 780 },
-  { date: '2025-12-10', job_seeker_activity: 1320, layoff_fear: 920, hiring_optimism: 1050, ghost_frustration: 380, gen_z_sentiment: 545, exp_sentiment: 790 },
-  { date: '2025-12-17', job_seeker_activity: 1410, layoff_fear: 980, hiring_optimism: 1020, ghost_frustration: 420, gen_z_sentiment: 590, exp_sentiment: 810 },
-  { date: '2025-12-24', job_seeker_activity: 1280, layoff_fear: 850, hiring_optimism: 1080, ghost_frustration: 390, gen_z_sentiment: 510, exp_sentiment: 760 },
-  { date: '2025-12-31', job_seeker_activity: 1520, layoff_fear: 1050, hiring_optimism: 980, ghost_frustration: 480, gen_z_sentiment: 620, exp_sentiment: 850 },
-  { date: '2026-01-02', job_seeker_activity: 1680, layoff_fear: 1120, hiring_optimism: 920, ghost_frustration: 520, gen_z_sentiment: 670, exp_sentiment: 890 },
+  { date: '2025-12-03', job_seeker_activity: 1250, layoff_fear: 890, hiring_optimism: 1100, gen_z_sentiment: 520, exp_sentiment: 780 },
+  { date: '2025-12-10', job_seeker_activity: 1320, layoff_fear: 920, hiring_optimism: 1050, gen_z_sentiment: 545, exp_sentiment: 790 },
+  { date: '2025-12-17', job_seeker_activity: 1410, layoff_fear: 980, hiring_optimism: 1020, gen_z_sentiment: 590, exp_sentiment: 810 },
+  { date: '2025-12-24', job_seeker_activity: 1280, layoff_fear: 850, hiring_optimism: 1080, gen_z_sentiment: 510, exp_sentiment: 760 },
+  { date: '2025-12-31', job_seeker_activity: 1520, layoff_fear: 1050, hiring_optimism: 980, gen_z_sentiment: 620, exp_sentiment: 850 },
+  { date: '2026-01-02', job_seeker_activity: 1680, layoff_fear: 1120, hiring_optimism: 920, gen_z_sentiment: 670, exp_sentiment: 890 },
 ];
 
 const sampleCategoryData = [
@@ -34,7 +34,6 @@ const radarData = [
   { metric: 'Hiring Optimism', value: 45, fullMark: 100 },
   { metric: 'Remote Interest', value: 68, fullMark: 100 },
   { metric: 'Career Change', value: 78, fullMark: 100 },
-  { metric: 'Ghost Job Talk', value: 62, fullMark: 100 },
 ];
 
 const TrendIcon = ({ trend }) => {
@@ -102,7 +101,6 @@ const INDEX_KEY_MAP = {
   hiring_optimism_index:     'hiring_optimism',
   remote_work_interest:      'remote_work',
   career_change_index:       'career_change',
-  ghost_job_frustration:     'ghost_frustration',
   gen_z_job_sentiment:       'gen_z_sentiment',
   experienced_job_sentiment: 'exp_sentiment',
 };
@@ -155,7 +153,6 @@ export default function PodcastTrendDashboard() {
   
   // Sample insights
   const rjrpInsights = [
-    { priority: 'HIGH', insight: 'Ghost job frustration at 6-month high', action: 'Push "verified active jobs" messaging heavily', metric: 'Ghost job mentions +52% WoW' },
     { priority: 'MEDIUM', insight: 'Experienced professional search activity rising', action: 'Focus outreach on senior roles', metric: 'Experienced job content +18% WoW' },
   ];
   
@@ -218,12 +215,11 @@ export default function PodcastTrendDashboard() {
         {activeTab === 'overview' && (
           <div className="space-y-6">
             {/* Key Metrics Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {[
                 { key: 'job_seeker_activity', title: 'Job Seeker Activity', icon: Briefcase, color: 'text-blue-500' },
                 { key: 'layoff_fear',         title: 'Layoff Fear Index',  icon: AlertTriangle, color: 'text-red-500' },
                 { key: 'hiring_optimism',     title: 'Hiring Optimism',    icon: Users, color: 'text-green-500' },
-                { key: 'ghost_frustration',   title: 'Ghost Job Talk',     icon: Ghost, color: 'text-orange-500' },
                 { key: 'gen_z_sentiment',     title: 'Gen Z Sentiment',    icon: Zap, color: 'text-purple-500' },
                 { key: 'exp_sentiment',       title: 'Exp. Professional',  icon: Building, color: 'text-cyan-500' },
               ].map(({ key, title, icon, color }) => {
@@ -376,23 +372,21 @@ export default function PodcastTrendDashboard() {
             </div>
 
             {/* Key Metrics for RJRP */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <MetricCard title="Ghost Job Frustration" value={520} change={8.3} trend="UP" icon={Ghost} color="text-orange-500" />
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               <MetricCard title="Exp. Professional Activity" value={890} change={4.7} trend="UP" icon={Building} color="text-blue-500" />
               <MetricCard title="Job Search Mentions" value={1680} change={10.5} trend="UP" icon={Briefcase} color="text-green-500" />
               <MetricCard title="Application Frustration" value={340} change={12.1} trend="UP" icon={AlertTriangle} color="text-red-500" />
             </div>
 
-            {/* Ghost Job Trend */}
+            {/* Experienced Professional Trend */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Ghost Job Frustration Trend</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Experienced Professional Activity Trend</h3>
               <ResponsiveContainer width="100%" height={250}>
                 <LineChart data={historicalData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                   <XAxis dataKey="date" tick={{ fontSize: 12 }} />
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="ghost_frustration" stroke="#F97316" strokeWidth={3} name="Ghost Job Talk" dot={{ fill: '#F97316' }} />
                   <Line type="monotone" dataKey="exp_sentiment" stroke="#0EA5E9" strokeWidth={2} name="Exp. Professional Activity" />
                 </LineChart>
               </ResponsiveContainer>
